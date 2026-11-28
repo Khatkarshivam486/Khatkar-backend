@@ -1,6 +1,8 @@
 import {v2 as cloudinary} from "cloudinary";
 import fs from "fs";
-import { ApiResponse } from "./ApiResponse";
+import { ApiResponse } from "./ApiResponse.js";
+import { User } from "../models/user.model.js";
+
 
 cloudinary.config({
     cloud_name: process.env.CLOUDINARY_CLOUD_NAME,
@@ -29,21 +31,34 @@ const uploadOnCloudinary = async (localFilePath) => {
     }
 }
 
-const destroyImage = async (publicId) => {
+const destroyImage = async (publicId, resourceType) => {
     try {
+
+        // const publicId = extractPublicIdFromUrl(publicUrl)
+
         if(!publicId) return null
 
-        cloudinary.uploader.destroy(
+        const result = await cloudinary.uploader.destroy(
             publicId,
+            {type: "upload", resource_type: resourceType, invalidate: true}
         )
 
-        return res
-        .status(200)
-        .json(
-            new ApiResponse(200, {}, "Image deleted success")
-        )
+        console.log(result);
+
+        if(result.result === "ok"){
+            console.log("file deletion success !!");
+            return {status: "ok", message: "file deleted success"}
+        }
+        if(result.result === "not found"){
+            console.log("file not found on cloudinary !!");
+            return {status: "ok", message: "file not found !!"}
+        }
+
+        return result
+        
     } catch (error) {
-        throw new ApiError(501, error?.message)
+        console.log("Cloudinary deletion failure !!", error?.message);
+        return null
     }
 } 
 

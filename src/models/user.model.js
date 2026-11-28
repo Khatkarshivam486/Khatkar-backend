@@ -14,12 +14,12 @@ const userSchema = new Schema({
     fullName: {type: String, required: true, trim: true, index: true,},
 
     avatar: {
-        type: String, // cloudinary url
+        type: {url:{type: String},public_id:{type: String}}, // cloudinary url
         required: true,
     },
 
     coverImage: {
-        type: String, // Cloudinary url
+        type: {url:{type: String},public_id:{type: String}}, // Cloudinary url
 
     },
 

@@ -5,6 +5,7 @@ import { destroyImage, uploadOnCloudinary } from "../utils/cloudinary.js"
 import { response } from "express";
 import { ApiResponse } from "../utils/ApiResponse.js";
 import { verifyJWT } from "../middlewares/auth.middleware.js";
+import mongoose from "mongoose"
 import jwt from "jsonwebtoken"
 
 
@@ -67,8 +68,8 @@ const registerUser = asyncHandler( async (req, res) => {
 
     const user = await User.create({
         fullName,
-        avatar: avatar.url,
-        coverImage: coverImage?.url || "",
+        avatar: {url: avatar?.url || "", public_id: avatar?.public_id || ""},
+        coverImage: {url: coverImage?.url || "", public_id: coverImage?.public_id || ""},
         email, 
         password, 
         username: username.toLowerCase()
@@ -144,8 +145,8 @@ const logoutUser = asyncHandler( async (req, res) => {
     await User.findByIdAndUpdate(
         req.user._id,
         {
-            $set: {
-                refreshToken: undefined
+            $unset: {
+                refreshToken: 1 // this removes the field from the doc
             }
         },
         {
@@ -162,7 +163,7 @@ const logoutUser = asyncHandler( async (req, res) => {
     .status(200)
     .clearCookie("accessToken",  {httpOnly: true, secure: true})
     .clearCookie("refreshToken",  {httpOnly: true, secure: true})
-    .json(new ApiError(200, {}, "User logged out !!"))
+    .json(new ApiResponse(200, {}, "User logged out !!"))
 
 })
 
@@ -201,10 +202,10 @@ const refreshAccessToken = asyncHandler( async(req, res) => {
         .cookie("accessToken", accessToken, options)
         .cookie("refreshToken", newRefreshToken, options)
         .json(
-            new ApiError(200, {accessToken, refreshToken: newRefreshToken}, "Access token refreshed !!")
+            new ApiResponse(200, {accessToken, refreshToken: newRefreshToken}, "Access token refreshed !!")
         )
     } catch (error) {
-        throw new ApiError(401, err?.message || "Invalid refresh token")
+        throw new ApiError(401, error?.message || "Invalid refresh token")
     }
 })
 
@@ -234,8 +235,8 @@ const getCurrentUser = asyncHandler( async (req, res) => {
     .json(new ApiResponse(201, req.user, "Current user details fetched success"))
 })
 
-const updateAccountDetails = asyncHandler( async () => {
-    const {fullName, email} = req.body
+const updateAccountDetails = asyncHandler( async (req, res) => {
+    const {fullName, email} = req.body || {}
 
     if(!(fullName || email)){
         throw new ApiError(400, "All fields are required")
@@ -273,18 +274,17 @@ const updateUserAvatar = asyncHandler(async (req,res) => {
         throw new ApiError(500, "Error while uploading on avatar")
     }
 
-    //TODO: delete old image
-    const user = await user.findById(
-        req.uer._id
-    )
-
-    destroyImage(user.avatar)
-
-    user = await User.findByIdAndUpdate(
+    console.log(req.user?.avatar?.public_id, "old avatar public id");
+    const destroy = await destroyImage(req.user?.avatar?.public_id, "image") // old avatar public id
+    if(destroy?.status !== "ok"){
+        console.log("Error while deleting old avatar from cloudinary")
+    }
+    
+    const user = await User.findByIdAndUpdate(
         req.user?._id,
         {
             $set: {
-                avatar: avatar.url
+                avatar: {url: avatar?.url || "", public_id: avatar?.public_id || ""}
             }
         },
         {
@@ -312,18 +312,17 @@ const updateUserCoverImage = asyncHandler(async (req,res) => {
         throw new ApiError(500, "Error while uploading on cover image")
     }
 
-    //TODO: delete old image
-    const user = await user.findById(
-        req.uer._id
-    )
+    console.log(req.user?.coverImage?.public_id, "old cover image public id");
+    const destroy = await destroyImage(req.user?.coverImage?.public_id, "image") // old cover image public id
+    if(destroy?.status !== "ok"){
+        console.log("Error while deleting old cover image from cloudinary")
+    }
 
-    destroyImage(user.coverImage)
-
-    user = await User.findByIdAndUpdate(
-        req.user?._id,
+    const user = await User.findByIdAndUpdate(
+        req.user._id,
         {
             $set: {
-                coverImage: coverImage.url
+                coverImage: {url: coverImage?.url || "", public_id: coverImage?.public_id || ""}
             }
         },
         {
@@ -434,7 +433,7 @@ const getWatchHistory = asyncHandler( async (req, res) => {
                                     $project: {
                                         fullName: 1,
                                         username: 1,
-                                        avatar,
+                                        avatar: 1,
                                     }
                                 }
                             ]
@@ -453,9 +452,12 @@ const getWatchHistory = asyncHandler( async (req, res) => {
       ])
       return res
       .status(200)
-      .json(new ApiError(
+      .json(new ApiResponse(
         200,
-        user[0].WatchHistory,
+        {
+            "data": user[0].WatchHistory,
+            "kalu": null
+        },
         "Watch history fetched success !!"
       ))
 })
